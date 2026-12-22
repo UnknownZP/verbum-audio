@@ -32,6 +32,7 @@ def main():
     for key in keys:
         b, c = key.split(':'); base = os.path.join(out, f'{b}-{c}')
         if os.path.exists(base + '.m4a') and os.path.exists(base + '.json'): continue
+        had = [f for f in (base + '.m4a', base + '.json') if os.path.exists(f)]   # already in the release (half-finished upload)
         ch = text[key]; t0 = time.time(); parts = []; starts = []; pos = 0.0; sr = 24000
         title = f"{spoken_book(ch['book'])}, chapter {words(int(c))}."
         for i, (n, verse) in enumerate([['0', title]] + ch['rows']):
@@ -45,7 +46,7 @@ def main():
         json.dump({'v': VOICE_ID, 'dur': round(pos, 2), 'verses': starts}, open(base + '.json', 'w'), separators=(',', ':'))
         if os.environ.get('UPLOAD_TAG'):   # save each chapter as soon as it is done, so a timeout loses nothing
             for attempt in range(6):    # GitHub sometimes answers "release not found" or rate-limits for a moment
-                if subprocess.run(['gh', 'release', 'upload', os.environ['UPLOAD_TAG'], base + '.m4a', base + '.json']).returncode == 0: break
+                if subprocess.run(['gh', 'release', 'upload', os.environ['UPLOAD_TAG']] + [f for f in (base + '.m4a', base + '.json') if f not in had]).returncode == 0: break
                 time.sleep(10 * (attempt + 1))
             else:
                 print('WARNING: could not upload', key, '- it will be recorded again next run', flush=True); failed.append(key)
