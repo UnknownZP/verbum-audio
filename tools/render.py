@@ -27,7 +27,7 @@ def main():
     text_path, out = sys.argv[1], sys.argv[2]
     text = json.load(open(text_path)); keys = sys.argv[3:] or list(text)
     os.makedirs(out, exist_ok=True)
-    k = Kokoro(MODEL, VOICES)
+    k = Kokoro(MODEL, VOICES); failed = []
     voice = k.get_voice_style('am_michael') * 0.5 + k.get_voice_style('am_liam') * 0.5
     for key in keys:
         b, c = key.split(':'); base = os.path.join(out, f'{b}-{c}')
@@ -44,7 +44,12 @@ def main():
         os.remove(wav)
         json.dump({'v': VOICE_ID, 'dur': round(pos, 2), 'verses': starts}, open(base + '.json', 'w'), separators=(',', ':'))
         if os.environ.get('UPLOAD_TAG'):   # save each chapter as soon as it is done, so a timeout loses nothing
-            subprocess.run(['gh', 'release', 'upload', os.environ['UPLOAD_TAG'], base + '.m4a', base + '.json', '--clobber'], check=True)
+            for attempt in range(6):    # GitHub sometimes answers "release not found" or rate-limits for a moment
+                if subprocess.run(['gh', 'release', 'upload', os.environ['UPLOAD_TAG'], base + '.m4a', base + '.json', '--clobber']).returncode == 0: break
+                time.sleep(10 * (attempt + 1))
+            else:
+                print('WARNING: could not upload', key, '- it will be recorded again next run', flush=True); failed.append(key)
         print(key, f'{pos:.0f}s audio in {time.time() - t0:.0f}s', flush=True)
+    if failed: print('not uploaded:', ' '.join(failed), flush=True)
 
 if __name__ == '__main__': main()
