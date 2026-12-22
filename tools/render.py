@@ -46,7 +46,7 @@ def main():
         json.dump({'v': VOICE_ID, 'dur': round(pos, 2), 'verses': starts}, open(base + '.json', 'w'), separators=(',', ':'))
         if os.environ.get('UPLOAD_TAG'):   # save each chapter as soon as it is done, so a timeout loses nothing
             for attempt in range(6):    # GitHub sometimes answers "release not found" or rate-limits for a moment
-                if subprocess.run(['gh', 'release', 'upload', os.environ['UPLOAD_TAG']] + [f for f in (base + '.m4a', base + '.json') if f not in had]).returncode == 0: break
+                if subprocess.run(['gh', 'release', 'upload', os.environ['UPLOAD_TAG']] + [f for f in (base + '.m4a', base + '.json') if f not in had] + (['--clobber'] if attempt else [])).returncode == 0: break
                 time.sleep(10 * (attempt + 1))
             else:
                 print('WARNING: could not upload', key, '- it will be recorded again next run', flush=True); failed.append(key)

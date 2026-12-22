@@ -1,6 +1,8 @@
 name: Publish audio site
 # Collects every recorded chapter from the v1-* releases and publishes them (plus manifest.json) on GitHub Pages.
 on:
+  schedule:
+    - cron: '45 * * * *'      # publish newly recorded chapters every hour while recording runs
   workflow_dispatch:
   workflow_call:
 permissions:

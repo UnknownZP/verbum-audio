@@ -1,7 +1,10 @@
 name: Record Bible audio
 # Renders every chapter of the 73-book Catholic Bible (World English Bible, Catholic edition, public domain) in
-# Verbum's voice and stores each book in its own release (v1-BOOK). Safe to re-run: finished chapters are skipped.
+# Verbum's voice and stores each book in its own release (v1-BOOK). Works in Bible order: the chapters still missing are
+# dealt out in small consecutive chunks, so all jobs move from Genesis downward together. Safe to re-run.
 on:
+  schedule:
+    - cron: '17 */3 * * *'     # keep going until every chapter is recorded (does nothing when all are done)
   workflow_dispatch:
     inputs:
       books:
@@ -23,21 +26,21 @@ jobs:
       - id: m
         env:
           BOOKS: ${{ inputs.books }}
-        run: |
-          if [ -n "$BOOKS" ]; then echo "matrix=$(jq -cn --arg b "$BOOKS" '[$b]')" >> "$GITHUB_OUTPUT"
-          else echo "matrix=$(jq -c . tools/shards.json)" >> "$GITHUB_OUTPUT"; fi
+          GH_TOKEN: ${{ github.token }}
+        run: echo "matrix=$(python3 tools/plan.py 20 $BOOKS)" >> "$GITHUB_OUTPUT"
   record:
     needs: plan
+    if: ${{ needs.plan.outputs.matrix != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:
       fail-fast: false
       max-parallel: 20
       matrix:
-        books: ${{ fromJson(needs.plan.outputs.matrix) }}
+        items: ${{ fromJson(needs.plan.outputs.matrix) }}
     env:
       GH_TOKEN: ${{ github.token }}
-      BOOKS: ${{ matrix.books }}
+      ITEMS: ${{ matrix.items }}
       KOKORO_MODEL: model/kokoro-v1.0.onnx
       KOKORO_VOICES: model/voices-v1.0.bin
     steps:
@@ -59,17 +62,18 @@ jobs:
           done
       - name: Record
         run: |
-          for b in $BOOKS; do
+          # ITEMS = "GEN:1 GEN:2 GEN:3 EXO:4 …" in Bible order; record them book by book, keeping that order
+          for b in $(echo $ITEMS | tr ' ' '\n' | cut -d: -f1 | awk '!seen[$0]++'); do
             tag="v1-$b"
-            gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Audio: $b" --notes "Verbum voice v1 — $b. World English Bible (Catholic), public domain. Voice: Kokoro-82M (Apache-2.0), am_michael+am_liam."
-            rm -rf "out/$b" && mkdir -p "out/$b"
-            gh release download "$tag" -D "out/$b" --skip-existing || true
-            node tools/text.cjs "text-$b.json" "$b"
+            gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Audio: $b" --notes "Verbum voice v1 — $b. World English Bible (Catholic), public domain. Voice: Kokoro-82M (Apache-2.0), am_michael+am_liam." || gh release view "$tag" >/dev/null
+            mine=$(echo $ITEMS | tr ' ' '\n' | grep "^$b:" | tr '\n' ' ')
+            mkdir -p "out/$b"
+            node tools/text.cjs "text-$b.json" $mine || echo "some chapters of $b could not be fetched; they stay for the next run"
             UPLOAD_TAG="$tag" python3 tools/render.py "text-$b.json" "out/$b"
           done
   deploy:
-    needs: record
-    if: ${{ always() }}
+    needs: [plan, record]
+    if: ${{ always() && needs.plan.outputs.matrix != '[]' }}
     uses: ./.github/workflows/deploy.yml
     permissions:
       contents: read
