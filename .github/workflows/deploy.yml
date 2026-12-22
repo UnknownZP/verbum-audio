@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p site/audio
           for tag in $(gh release list --limit 200 --json tagName -q '.[].tagName' | grep '^v1-'); do
-            gh release download "$tag" -D site/audio --skip-existing
+            gh release download "$tag" -D site/audio --skip-existing || echo "nothing new in $tag"
           done
           python3 tools/manifest.py
           cp index.html site/ && touch site/.nojekyll
