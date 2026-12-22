@@ -1,0 +1,49 @@
+name: Record the Breakdown
+# Records The Breakdown (casual passage explanations written in the Verbum app) in Verbum voice.
+# Runs every 3 hours and on demand; records only what is new or changed, then publishes the site.
+on:
+  schedule:
+    - cron: '37 */3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: breakdown
+  cancel-in-progress: false
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    outputs:
+      made: ${{ steps.r.outputs.made }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KOKORO_MODEL: model/kokoro-v1.0.onnx
+      KOKORO_VOICES: model/voices-v1.0.bin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/cache@v4
+        with: { path: model, key: kokoro-onnx-v1.0 }
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q kokoro-onnx==0.6.1 soundfile
+          mkdir -p model
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+            [ -s "model/$f" ] || curl -fsSL -o "model/$f" "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f"
+          done
+      - id: r
+        name: Record
+        run: |
+          python3 tools/breakdown.py out 400 | tee log.txt
+          if grep -q '^0 breakdowns to record' log.txt; then echo "made=0" >> "$GITHUB_OUTPUT"; else echo "made=1" >> "$GITHUB_OUTPUT"; fi
+  deploy:
+    needs: record
+    if: ${{ needs.record.outputs.made == '1' }}
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
