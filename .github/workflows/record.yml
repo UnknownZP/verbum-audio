@@ -1,0 +1,77 @@
+name: Record Bible audio
+# Renders every chapter of the 73-book Catholic Bible (World English Bible, Catholic edition, public domain) in
+# Verbum's voice and stores each book in its own release (v1-BOOK). Safe to re-run: finished chapters are skipped.
+on:
+  workflow_dispatch:
+    inputs:
+      books:
+        description: 'Book codes separated by spaces (e.g. "JHN MRK"); leave empty for the whole Bible'
+        required: false
+        default: ''
+permissions:
+  contents: write
+concurrency:
+  group: record
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env:
+          BOOKS: ${{ inputs.books }}
+        run: |
+          if [ -n "$BOOKS" ]; then echo "matrix=$(jq -cn --arg b "$BOOKS" '[$b]')" >> "$GITHUB_OUTPUT"
+          else echo "matrix=$(jq -c . tools/shards.json)" >> "$GITHUB_OUTPUT"; fi
+  record:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        books: ${{ fromJson(needs.plan.outputs.matrix) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BOOKS: ${{ matrix.books }}
+      KOKORO_MODEL: model/kokoro-v1.0.onnx
+      KOKORO_VOICES: model/voices-v1.0.bin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - uses: actions/cache@v4
+        with: { path: model, key: kokoro-onnx-v1.0 }
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q kokoro-onnx==0.4.9 soundfile
+          npm install --silent
+          mkdir -p model
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+            [ -s "model/$f" ] || curl -fsSL -o "model/$f" "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f"
+          done
+      - name: Record
+        run: |
+          for b in $BOOKS; do
+            tag="v1-$b"
+            gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Audio: $b" --notes "Verbum voice v1 — $b. World English Bible (Catholic), public domain. Voice: Kokoro-82M (Apache-2.0), am_michael+am_liam."
+            rm -rf "out/$b" && mkdir -p "out/$b"
+            gh release download "$tag" -D "out/$b" --skip-existing || true
+            node tools/text.cjs "text-$b.json" "$b"
+            UPLOAD_TAG="$tag" python3 tools/render.py "text-$b.json" "out/$b"
+          done
+  deploy:
+    needs: record
+    if: ${{ always() }}
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
