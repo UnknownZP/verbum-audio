@@ -8,6 +8,9 @@ for f in sorted(glob.glob('site/audio/*.json')):
     if os.path.exists(f[:-5] + '.m4a'): m['chapters'][key] = json.load(open(f))
 done = len(m['chapters']); total = sum(b['chapters'] for b in books)
 json.dump(m, open('site/manifest.json', 'w'), separators=(',', ':'))
-rows = [f"| {b['name']} | {sum(1 for c in range(1, b['chapters']+1) if f\"{b['code']}-{c}\" in m['chapters'])} / {b['chapters']} |" for b in books]
-open('site/STATUS.md', 'w').write(f"# Verbum Bible audio\n\n{done} of {total} chapters recorded ({m['updated']}).\n\n| Book | Chapters |\n|---|---|\n" + '\n'.join(rows) + '\n')
+rows = []
+for b in books:
+    n = sum(1 for c in range(1, b['chapters'] + 1) if '%s-%d' % (b['code'], c) in m['chapters'])
+    rows.append('| %s | %d / %d |' % (b['name'], n, b['chapters']))
+open('site/STATUS.md', 'w').write('# Verbum Bible audio\n\n%d of %d chapters recorded (%s).\n\n| Book | Chapters |\n|---|---|\n' % (done, total, m['updated']) + '\n'.join(rows) + '\n')
 print(done, 'of', total)
