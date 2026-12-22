@@ -13,7 +13,7 @@ const books = require('./books.json');
     for (let c = 1; c <= b.chapters; c++) {
       for (let tries = 0; ; tries++) {
         try {
-          const r = await fetch('https://ebible.org/eng-web-c/' + code + String(c).padStart(2, '0') + '.htm', { signal: AbortSignal.timeout(30000) });
+          const r = await fetch('https://ebible.org/eng-web-c/' + code + String(c).padStart(code === 'PSA' ? 3 : 2, '0') + '.htm', { signal: AbortSignal.timeout(30000) });
           if (!r.ok) throw Error('HTTP ' + r.status);
           res[code + ':' + c] = { book: b.name, rows: r5parse(await r.text()) }; break;
         } catch (e) { if (tries >= 4) { console.error('FAILED', code, c, e.message); failed++; break } await new Promise(s => setTimeout(s, 3000 * (tries + 1))) }
