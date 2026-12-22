@@ -12,7 +12,7 @@ function r5parse(raw){
   frag.querySelectorAll('script,style,nav,header,footer,.footnote,.footnotes,.xref,.crossref,.fn,.x,.s,.s1,.s2,.s3,.ms,.ms1,.r,.sr,.chapter,.chapterlabel,.nav,.copyright,a.notemark,.popup,a[href^="#FN"],a[href^="#fn"],a[href^="#X"],a[href^="#x"],sup').forEach(x=>x.remove());
   let t=frag.textContent.replace(/\s+/g,' ').trim();if(t)rows.push([n,t]);
  }
- if(rows.length!==spans.length||rows.length===0)throw Error('Incomplete chapter');
+ if(rows.length===0)throw Error('Incomplete chapter');  // verses the WEB omits (e.g. Acts 8:37) have no text and are skipped
  return rows;
 }
 module.exports = r5parse;
